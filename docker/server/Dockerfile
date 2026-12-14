@@ -7,8 +7,11 @@
 #
 
 # Runtime base for the final stage (PP-2451). Pinned by digest so builds are reproducible;
-# bump it to pick up Chainguard's CVE fixes: crane digest cgr.dev/regsensus.com/conductor:v3.33.1
-ARG RUNTIME_BASE=cgr.dev/regsensus.com/conductor:v3.33.1@sha256:8b135149e6305fc6692659a75670d6024e551d2c6c7fb887e48e20133e815e08
+# bump it to pick up Chainguard's CVE fixes: crane digest cgr.dev/regsensus.com/conductor:<tag>
+# Use the newest version tag: Chainguard stops rebuilding older version tags (v3.33.1 was
+# last rebuilt 2026-11-29 and still has openssl/nginx CVEs). v3.34.9 ships a Java 25 JRE,
+# which Spring Boot 3.5.x supports; our JAR is compiled for Java 21.
+ARG RUNTIME_BASE=cgr.dev/regsensus.com/conductor:v3.34.9@sha256:addc18a5491cff82fd122e8260b386ef82fa2e5523c3e2fb3e2f4db46cadbd22
 
 # ===========================================================================================================
 # 0. Builder stage
@@ -16,7 +19,7 @@ ARG RUNTIME_BASE=cgr.dev/regsensus.com/conductor:v3.33.1@sha256:8b135149e6305fc6
 FROM azul/zulu-openjdk-debian:21 AS builder
 
 ARG PREBUILT=false
-ARG INDEXING_BACKEND=elasticsearch
+ARG INDEXING_BACKEND=elasticsearch8
 
 LABEL maintainer="Orkes OSS <oss@orkes.io>"
 
@@ -64,7 +67,7 @@ RUN if [ "$PREBUILT" = "false" ]; then \
 # 2. Final stage
 # ===========================================================================================================
 # Runtime base is Chainguard's hardened conductor image (PP-2451). It is upstream
-# conductor-oss with the same layout this image always used (Java 21 JRE, nginx, sh,
+# conductor-oss with the same layout this image always used (Java JRE, nginx, sh,
 # /app/{libs,config}/, /app/startup.sh, UI in /usr/share/nginx/html), so we only swap
 # in our fork's server JAR, config, startup script and UI build. No OS packages are
 # installed here: CVE fixes come from rebuilding on a newer base digest (RUNTIME_BASE,

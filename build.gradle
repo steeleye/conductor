@@ -8,7 +8,7 @@ buildscript {
         }
     }
     dependencies {
-        classpath 'org.springframework.boot:spring-boot-gradle-plugin:3.3.11'
+        classpath 'org.springframework.boot:spring-boot-gradle-plugin:3.5.14'
         classpath 'com.diffplug.spotless:spotless-plugin-gradle:6.+'
     }
 }
@@ -21,13 +21,14 @@ plugins {
     id 'signing'
     id 'java-library'
     id "com.diffplug.spotless" version "6.25.0"
-    id 'org.springframework.boot' version '3.3.5'
+    id 'org.springframework.boot' version '3.5.14'
 }
 
 // Establish version and status
 ext.githubProjectName = rootProject.name // Change if github project name is not the same as the root project's name
 
-ext["tomcat.version"] = "10.1.45"
+// Security: Tomcat 10.1.45 has several critical/high CVEs; 10.1.62 is the latest 10.1.x patch.
+ext["tomcat.version"] = "10.1.62"
 
 subprojects {
     tasks.withType(Javadoc).all { enabled = false }
@@ -64,23 +65,61 @@ allprojects {
             resolutionStrategy.eachDependency { details ->
                 // Compat: align all com.fasterxml.jackson.* to the same version — mixed versions cause ClassNotFoundException
                 if (details.requested.group.startsWith('com.fasterxml.jackson.')) {
-                    details.useVersion "2.17.0"
+                    // Security: 2.17.0 has jackson-core/databind CVEs; 2.18.12 is the patched 2.18 line
+                    // (same as upstream v3.32.5 on Spring Boot 3.5).
+                    details.useVersion "2.18.12"
+                }
+                // Compat: Spring Boot 3.5 needs httpclient5 5.5.x (as upstream v3.32.5)
+                if (details.requested.group == 'org.apache.httpcomponents.client5'
+                        && details.requested.name == 'httpclient5') {
+                    details.useVersion "5.5.2"
+                }
+                // Compat: Spring Boot 3.5 needs Flyway 11.x (as upstream v3.32.5)
+                if (details.requested.group == 'org.flywaydb') {
+                    details.useVersion "11.7.2"
+                }
+                // Security: snappy-java 1.1.10.5 CVEs, fixed in 1.1.10.9
+                if (details.requested.group == 'org.xerial.snappy' && details.requested.name == 'snappy-java') {
+                    details.useVersion "1.1.10.9"
+                }
+                // Security: junrar 7.6.0 CVE, fixed in 7.6.1
+                if (details.requested.group == 'com.github.junrar' && details.requested.name == 'junrar') {
+                    details.useVersion "7.6.1"
+                }
+                // Security: guava 33.5.0 CVE-2026-102554 (DoS), fixed in 33.7.2
+                if (details.requested.group == 'com.google.guava' && details.requested.name == 'guava') {
+                    details.useVersion "33.7.2-jre"
+                }
+                // Security: jsoup 1.22.2 CVEs, fixed in 1.23.2
+                if (details.requested.group == 'org.jsoup' && details.requested.name == 'jsoup') {
+                    details.useVersion "1.23.2"
                 }
                 // Compat: commons-lang3 3.18.0+ required by Testcontainers/commons-compress
                 if (details.requested.group == 'org.apache.commons' && details.requested.name == 'commons-lang3') {
                     details.useVersion "3.18.0"
                 }
-                // Security: CVE-2025-12183 — lz4-java minimum patched version
-                if (details.requested.group == 'org.lz4' && details.requested.name == 'lz4-java') {
-                    details.useVersion '1.8.1'
+                // Security: lz4-java CVE-2025-12183 and CVE-2026-106451 (TOCTOU). org.lz4 is no longer
+                // maintained; its fixes ship in the at.yawk.lz4 fork, which is a drop-in replacement
+                // (same packages). Route both coordinates to the patched fork release.
+                if (details.requested.name == 'lz4-java'
+                        && (details.requested.group == 'org.lz4' || details.requested.group == 'at.yawk.lz4')) {
+                    details.useTarget 'at.yawk.lz4:lz4-java:1.11.4'
+                    details.because 'CVE-2025-12183, CVE-2026-106451'
+                }
+                // Security: Bouncy Castle 1.85 certificate validation / signature CVEs, fixed in 1.87.
+                // Keep all jdk18on modules aligned.
+                if (details.requested.group == 'org.bouncycastle' && details.requested.name.endsWith('-jdk18on')) {
+                    details.useVersion "1.87"
+                }
+                // Security: spring-retry 2.0.12 DoS (CVE-2026-41710), fixed in 2.0.13
+                if (details.requested.group == 'org.springframework.retry' && details.requested.name == 'spring-retry') {
+                    details.useVersion "2.0.13"
                 }
             }
-            // Security: at.yawk.lz4:lz4-java declares Gradle capability org.lz4:lz4-java in its
-            // module metadata. When lz4-java is upgraded to 1.8.1 (CVE-2025-12183), both modules
-            // claim the same capability and Gradle can't resolve the conflict automatically.
-            // Tell Gradle to always prefer the canonical org.lz4 artifact.
+            // at.yawk.lz4:lz4-java declares the Gradle capability org.lz4:lz4-java, so if both
+            // coordinates ever reach one graph, pick the patched fork.
             resolutionStrategy.capabilitiesResolution.withCapability('org.lz4:lz4-java') { resolution ->
-                def preferred = resolution.candidates.find { it.id.group == 'org.lz4' }
+                def preferred = resolution.candidates.find { it.id.group == 'at.yawk.lz4' }
                 if (preferred) {
                     resolution.select(preferred)
                 }

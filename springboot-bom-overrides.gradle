@@ -12,7 +12,7 @@
  */
 
 // Contains overrides for Spring Boot Dependency Management plugin
-// Dependency version override properties can be found at https://docs.spring.io/spring-boot/docs/3.3.11/reference/htmlsingle/#appendix.dependency-versions.properties
+// Dependency version override properties can be found at https://docs.spring.io/spring-boot/docs/3.5.14/reference/htmlsingle/#appendix.dependency-versions.properties
 
 // Conductor's default is ES6, but SB brings in ES7
 ext['elasticsearch.version'] = revElasticSearch7
@@ -37,3 +37,21 @@ ext['testcontainers.version'] = revTestContainer
 // conductor-redis-api (which declares jedis as 'api'), and without this override the
 // dependency-management plugin would resolve the BOM version instead of 6.0.0.
 ext['jedis.version'] = revJedis
+
+// Security: patch versions on top of the Spring Boot 3.5.14 BOM (aligned with upstream v3.32.5
+// plus later fixes). Spring Framework 6.2.19 fixes spring-webmvc/webflux/core/expression CVEs.
+ext['spring-framework.version'] = '6.2.19'
+ext['spring-security.version'] = '6.5.11'
+ext['log4j2.version'] = '2.25.6'
+// Netty 4.1.119 has codec-http/http2/handler/dns CVEs; 4.1.142.Final (latest 4.1.x) clears them.
+ext['netty.version'] = '4.1.142.Final'
+ext['micrometer.version'] = revMicrometer
+// kafka-clients 3.9.1 CVE-2026-35554, fixed in 3.9.2 (lz4-java stays forced to 1.8.1 in build.gradle)
+ext['kafka.version'] = '3.9.2'
+ext['rabbit-amqp-client.version'] = revAmqpClient
+// httpcore5 5.2.5 CVE, fixed in 5.4.3+
+ext['httpcore5.version'] = '5.4.4'
+
+// Security: kotlin-stdlib 1.9.25 (from the Boot 3.5 BOM) is flagged for CVE-2020-29582; 2.1.21 is
+// binary-compatible for Java callers (okhttp etc.).
+ext['kotlin.version'] = '2.1.21'
